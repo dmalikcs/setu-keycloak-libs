@@ -1,0 +1,51 @@
+# setu-keycloak-lib
+
+Shared Keycloak integration library for Setu microservices.
+
+The import package is `setu_keycloak`. Add `setu_keycloak` to
+`INSTALLED_APPS` and include its URLconf. Its Django app configuration adds the
+Allauth apps, middleware, backend, and Keycloak provider settings
+automatically. The app config updates Django settings during app loading to
+support this two-entry integration; this depends on Django's app loading order.
+Set the Keycloak values in the environment before starting the service.
+
+## Package layout
+
+- `setu_keycloak.conf`: shared configuration loading, validation, and provider settings
+- `setu_keycloak.claims`: Keycloak claim and user representation
+- `setu_keycloak.authentication`: Django REST Framework bearer-token authentication
+- `setu_keycloak.permissions`: role and scope permission classes
+- `setu_keycloak.django_allauth.settings`: reusable Allauth, login, and cookie settings builders
+- `setu_keycloak.django_allauth.views`: admin login redirect and Keycloak logout view
+- `setu_keycloak.django_allauth.urls`: login, logout, and Allauth URL patterns
+
+Add the library to Django settings:
+
+```python
+INSTALLED_APPS += ["setu_keycloak"]
+```
+
+Include the shared authentication routes in the service URL configuration:
+
+```python
+from django.urls import include, path
+
+urlpatterns = [
+    path("", include("setu_keycloak.django_allauth.urls")),
+]
+```
+
+The package has no defaults for required Keycloak configuration. Before
+starting Django, set all of the following environment variables:
+
+- `KEYCLOAK_CLIENT_SECRET`
+- `KEYCLOAK_CLIENT_ID`
+- `KEYCLOAK_REALM`
+- `KEYCLOAK_SERVER_URL` (public HTTP or HTTPS base URL)
+- `KEYCLOAK_INTERNAL_URL` (internal HTTP or HTTPS base URL)
+
+Startup fails with `ImproperlyConfigured` if a required value is missing,
+blank, or invalid. `KEYCLOAK_ALGORITHMS`, `KEYCLOAK_AUDIENCE`, and
+`KEYCLOAK_JWKS_CACHE_TTL` are optional and have no defaults in this package.
+This package uses standard django-allauth adapters; it does not automatically
+map Keycloak roles to Django staff or superuser flags.

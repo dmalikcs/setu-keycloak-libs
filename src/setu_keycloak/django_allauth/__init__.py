@@ -1,0 +1,1 @@
+"""Optional django-allauth integrations."""

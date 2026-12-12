@@ -1,0 +1,2 @@
+django-allauth[socialaccount]>=65.0
+PyJWT[crypto]~=2.9.0

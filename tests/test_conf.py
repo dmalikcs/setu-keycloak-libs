@@ -1,0 +1,93 @@
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+
+from setu_keycloak.conf import REQUIRED_ENV_VARS, build_keycloak_settings
+
+
+@pytest.fixture
+def keycloak_environment(monkeypatch):
+    values = {
+        "KEYCLOAK_CLIENT_SECRET": "test-client-secret",
+        "KEYCLOAK_CLIENT_ID": "iot-service",
+        "KEYCLOAK_REALM": "swachh",
+        "KEYCLOAK_SERVER_URL": "https://login.example.test/",
+        "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080/",
+    }
+    optional_names = (
+        "KEYCLOAK_ALGORITHMS",
+        "KEYCLOAK_AUDIENCE",
+        "KEYCLOAK_JWKS_CACHE_TTL",
+    )
+    for name in (*REQUIRED_ENV_VARS, *optional_names):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+    return values
+
+
+def test_build_keycloak_settings_uses_required_environment(keycloak_environment):
+    settings = build_keycloak_settings()
+    provider = settings["SOCIALACCOUNT_PROVIDERS"]["openid_connect"]["APPS"][0]
+
+    assert settings["KEYCLOAK_URL"] == "https://login.example.test"
+    assert settings["KEYCLOAK_INTERNAL_URL"] == "http://keycloak:8080"
+    assert settings["KEYCLOAK_REALM"] == "swachh"
+    assert settings["KEYCLOAK_CLIENT_ID"] == "iot-service"
+    assert settings["KEYCLOAK_CLIENT_SECRET"] == "test-client-secret"
+    assert provider["settings"]["server_url"] == "http://keycloak:8080/realms/swachh"
+    assert provider["settings"]["openid_configuration_overrides"]["issuer"] == (
+        "https://login.example.test/realms/swachh"
+    )
+    assert "KEYCLOAK_ALGORITHMS" not in settings
+    assert "KEYCLOAK_AUDIENCE" not in settings
+    assert "KEYCLOAK_JWKS_CACHE_TTL" not in settings
+
+
+@pytest.mark.parametrize("missing_name", REQUIRED_ENV_VARS)
+def test_build_keycloak_settings_requires_every_required_environment_value(
+    monkeypatch, keycloak_environment, missing_name
+):
+    monkeypatch.delenv(missing_name)
+
+    with pytest.raises(ImproperlyConfigured, match=missing_name):
+        build_keycloak_settings()
+
+
+def test_build_keycloak_settings_reports_all_missing_values_in_one_pass(
+    monkeypatch, keycloak_environment
+):
+    missing_names = (
+        "KEYCLOAK_CLIENT_SECRET",
+        "KEYCLOAK_REALM",
+        "KEYCLOAK_INTERNAL_URL",
+    )
+    for name in missing_names:
+        monkeypatch.delenv(name)
+
+    with pytest.raises(ImproperlyConfigured) as error:
+        build_keycloak_settings()
+
+    for name in missing_names:
+        assert name in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("KEYCLOAK_SERVER_URL", "localhost:8080"),
+        ("KEYCLOAK_SERVER_URL", "ftp://login.example.test"),
+        ("KEYCLOAK_INTERNAL_URL", "http://"),
+        ("KEYCLOAK_INTERNAL_URL", "http://login.example.test/path?query=1"),
+        ("KEYCLOAK_CLIENT_ID", "client id"),
+        ("KEYCLOAK_REALM", "realm/path"),
+        ("KEYCLOAK_REALM", "realm name"),
+        ("KEYCLOAK_CLIENT_SECRET", "   "),
+    ],
+)
+def test_build_keycloak_settings_rejects_invalid_values(
+    monkeypatch, keycloak_environment, name, value
+):
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ImproperlyConfigured, match=name):
+        build_keycloak_settings()

@@ -1,0 +1,56 @@
+Metadata-Version: 2.4
+Name: setu-keycloak-lib
+Version: 0.1.0
+Summary: Shared Keycloak authentication integrations for Setu microservices
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: django-allauth[socialaccount]>=65.0
+Requires-Dist: PyJWT[crypto]~=2.9.0
+
+# setu-keycloak-lib
+
+Shared Keycloak integration library for Setu microservices.
+
+The import package is `setu_keycloak`. The package provides a reusable Django settings builder for Keycloak's
+OpenID Connect provider configuration. Authentication behavior and supported
+dependency versions will be added as the remaining service integrations are
+extracted.
+
+## Package layout
+
+- `setu_keycloak.conf`: shared configuration loading, validation, and provider settings
+- `setu_keycloak.claims`: Keycloak claim and user representation
+- `setu_keycloak.authentication`: Django REST Framework bearer-token authentication
+- `setu_keycloak.permissions`: role and scope permission classes
+- `setu_keycloak.django_allauth.adapters`: Allauth adapter integrations
+- `setu_keycloak.django_allauth.settings`: reusable Allauth settings builder
+
+Each microservice should own its deployment-specific settings, provider
+registration, URLs, redirect behavior, and role policy.
+
+Use the settings builder from a Django settings module, supplying values that
+are specific to that service:
+
+```python
+from setu_keycloak.conf import build_keycloak_settings
+from setu_keycloak.django_allauth.settings import build_allauth_settings
+
+globals().update(
+    build_keycloak_settings(
+        client_id="your-service-client",
+        realm="your-realm",
+        staff_roles={"staff"},
+        superuser_roles={"superuser"},
+    )
+)
+
+globals().update(
+    build_allauth_settings(
+        installed_apps=INSTALLED_APPS,
+        middleware=MIDDLEWARE,
+    )
+)
+```
+
+Set `KEYCLOAK_CLIENT_SECRET` in the environment. Public and internal Keycloak
+URLs can be set with `KEYCLOAK_PUBLIC_URL` and `KEYCLOAK_INTERNAL_URL`.

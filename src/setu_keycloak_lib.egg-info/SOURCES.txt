@@ -1,0 +1,17 @@
+README.md
+pyproject.toml
+src/setu_keycloak/__init__.py
+src/setu_keycloak/authentication.py
+src/setu_keycloak/claims.py
+src/setu_keycloak/conf.py
+src/setu_keycloak/permissions.py
+src/setu_keycloak/django_allauth/__init__.py
+src/setu_keycloak/django_allauth/adapters.py
+src/setu_keycloak/django_allauth/settings.py
+src/setu_keycloak_lib.egg-info/PKG-INFO
+src/setu_keycloak_lib.egg-info/SOURCES.txt
+src/setu_keycloak_lib.egg-info/dependency_links.txt
+src/setu_keycloak_lib.egg-info/requires.txt
+src/setu_keycloak_lib.egg-info/top_level.txt
+tests/test_allauth_settings.py
+tests/test_conf.py
