@@ -21,6 +21,13 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 
+def _role_setting(name: str, defaults: set[str]) -> set[str]:
+    configured = os.environ.get(name)
+    if configured is None:
+        return defaults
+    return {role.strip() for role in configured.split(",") if role.strip()}
+
+
 def build_allauth_settings(
     *,
     installed_apps: Sequence[str],
@@ -38,10 +45,20 @@ def build_allauth_settings(
             *(item for item in ALLAUTH_MIDDLEWARE if item not in middleware),
         ],
         "AUTHENTICATION_BACKENDS": AUTHENTICATION_BACKENDS.copy(),
+        "ACCOUNT_ADAPTER": (
+            "setu_keycloak.django_allauth.adapters.NoLocalSignupAccountAdapter"
+        ),
+        "SOCIALACCOUNT_ADAPTER": (
+            "setu_keycloak.django_allauth.adapters.KeycloakSocialAdapter"
+        ),
         "SOCIALACCOUNT_LOGIN_ON_GET": True,
         "SOCIALACCOUNT_AUTO_SIGNUP": True,
         "SOCIALACCOUNT_STORE_TOKENS": False,
         "ACCOUNT_EMAIL_VERIFICATION": "none",
+        "KEYCLOAK_STAFF_ROLES": _role_setting("KEYCLOAK_STAFF_ROLES", {"staff"}),
+        "KEYCLOAK_SUPERUSER_ROLES": _role_setting(
+            "KEYCLOAK_SUPERUSER_ROLES", {"admin", "superuser"}
+        ),
     }
 
 

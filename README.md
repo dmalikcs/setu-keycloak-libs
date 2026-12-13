@@ -9,6 +9,12 @@ automatically. The app config updates Django settings during app loading to
 support this two-entry integration; this depends on Django's app loading order.
 Set the Keycloak values in the environment before starting the service.
 
+Install the package from GitHub with:
+
+```bash
+pip install "setu-keycloak-lib @ git+https://github.com/dmalikcs/setu-keycloak-libs.git"
+```
+
 ## Package layout
 
 - `setu_keycloak.conf`: shared configuration loading, validation, and provider settings
@@ -16,6 +22,7 @@ Set the Keycloak values in the environment before starting the service.
 - `setu_keycloak.authentication`: Django REST Framework bearer-token authentication
 - `setu_keycloak.permissions`: role and scope permission classes
 - `setu_keycloak.django_allauth.settings`: reusable Allauth, login, and cookie settings builders
+- `setu_keycloak.django_allauth.adapters`: local-signup and Keycloak role adapters
 - `setu_keycloak.django_allauth.views`: admin login redirect and Keycloak logout view
 - `setu_keycloak.django_allauth.urls`: login, logout, and Allauth URL patterns
 
@@ -47,5 +54,9 @@ starting Django, set all of the following environment variables:
 Startup fails with `ImproperlyConfigured` if a required value is missing,
 blank, or invalid. `KEYCLOAK_ALGORITHMS`, `KEYCLOAK_AUDIENCE`, and
 `KEYCLOAK_JWKS_CACHE_TTL` are optional and have no defaults in this package.
-This package uses standard django-allauth adapters; it does not automatically
-map Keycloak roles to Django staff or superuser flags.
+The default `staff` realm role grants Django admin staff access, and the
+`admin` and `superuser` realm roles grant superuser access. Override these
+optional mappings with comma-separated `KEYCLOAK_STAFF_ROLES` and
+`KEYCLOAK_SUPERUSER_ROLES` environment variables. Users without either role
+are denied social signup/login to this admin integration, and local signup is
+disabled.

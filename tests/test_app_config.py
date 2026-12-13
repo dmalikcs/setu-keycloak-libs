@@ -23,6 +23,14 @@ import django
 django.setup()
 from django.apps import apps
 from django.urls import resolve
+from types import SimpleNamespace
+from unittest.mock import patch
+from allauth.core.exceptions import ImmediateHttpResponse
+from django.http import HttpResponseForbidden
+from setu_keycloak.django_allauth.adapters import (
+    KeycloakSocialAdapter,
+    NoLocalSignupAccountAdapter,
+)
 assert apps.is_installed("allauth")
 assert apps.is_installed("allauth.account")
 assert apps.is_installed("allauth.socialaccount")
@@ -36,6 +44,49 @@ assert (
 assert resolve("/admin/login/").func.__name__ == "admin_login_redirect"
 assert resolve("/admin/logout/").url_name == "keycloak_logout"
 assert resolve("/accounts/login/").url_name == "account_login"
+assert settings.ACCOUNT_ADAPTER.endswith("NoLocalSignupAccountAdapter")
+assert settings.SOCIALACCOUNT_ADAPTER.endswith("KeycloakSocialAdapter")
+assert NoLocalSignupAccountAdapter().is_open_for_signup(None) is False
+
+adapter = KeycloakSocialAdapter()
+staff_user = SimpleNamespace(pk=None, is_staff=False, is_superuser=False)
+staff_login = SimpleNamespace(
+    account=SimpleNamespace(
+        extra_data={"userinfo": {"realm_access": {"roles": ["staff"]}}}
+    ),
+    user=staff_user,
+)
+assert adapter.is_open_for_signup(None, staff_login)
+adapter.pre_social_login(None, staff_login)
+assert staff_user.is_staff is True
+assert staff_user.is_superuser is False
+
+admin_user = SimpleNamespace(pk=None, is_staff=False, is_superuser=False)
+admin_login = SimpleNamespace(
+    account=SimpleNamespace(
+        extra_data={"id_token": {"realm_access": {"roles": ["admin"]}}}
+    ),
+    user=admin_user,
+)
+adapter.pre_social_login(None, admin_login)
+assert admin_user.is_staff is True
+assert admin_user.is_superuser is True
+
+unauthorized_login = SimpleNamespace(
+    account=SimpleNamespace(extra_data={"realm_access": {"roles": ["viewer"]}}),
+    user=SimpleNamespace(pk=None, is_staff=False, is_superuser=False),
+)
+assert adapter.is_open_for_signup(None, unauthorized_login) is False
+with patch(
+    "setu_keycloak.django_allauth.adapters.render",
+    return_value=HttpResponseForbidden(),
+):
+    try:
+        adapter.pre_social_login(None, unauthorized_login)
+    except ImmediateHttpResponse as response:
+        assert response.response.status_code == 403
+    else:
+        raise AssertionError("non-admin Keycloak role was not rejected")
 """
     environment = {
         **os.environ,
@@ -44,6 +95,8 @@ assert resolve("/accounts/login/").url_name == "account_login"
         "KEYCLOAK_REALM": "test-realm",
         "KEYCLOAK_SERVER_URL": "https://login.example.test",
         "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080",
+        "KEYCLOAK_STAFF_ROLES": "staff",
+        "KEYCLOAK_SUPERUSER_ROLES": "admin,superuser",
     }
 
     subprocess.run(
