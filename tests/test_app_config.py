@@ -49,6 +49,7 @@ assert apps.is_installed("allauth.socialaccount")
 assert "allauth.account.middleware.AccountMiddleware" in settings.MIDDLEWARE
 assert settings.KEYCLOAK_CLIENT_ID == "test-client"
 assert settings.KEYCLOAK_REALM == "test-realm"
+assert settings.KEYCLOAK_INTERNAL_URL == "http://keycloak:8080"
 assert (
     settings.SOCIALACCOUNT_PROVIDERS["openid_connect"]["APPS"][0]["client_id"]
     == "test-client"
@@ -80,6 +81,16 @@ user, returned_token = KeycloakAuthentication().authenticate(request)
 assert user.username == "test-user"
 assert user.has_role("staff")
 assert returned_token == token
+
+KeycloakAuthentication._jwks_client = None
+KeycloakAuthentication._jwks_client_url = None
+with patch("setu_keycloak.authentication.PyJWKClient") as jwks_client:
+    KeycloakAuthentication.get_jwks_client()
+    assert jwks_client.call_args.args[0] == (
+        "http://keycloak:8080/realms/test-realm/"
+        "protocol/openid-connect/certs"
+    )
+
 assert NoLocalSignupAccountAdapter().is_open_for_signup(None) is False
 
 adapter = KeycloakSocialAdapter()

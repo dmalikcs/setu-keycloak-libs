@@ -23,7 +23,7 @@ class KeycloakAuthentication(BaseAuthentication):
     @classmethod
     def get_jwks_client(cls) -> PyJWKClient:
         certs_url = (
-            f"{settings.KEYCLOAK_SERVER_URL}/realms/{settings.KEYCLOAK_REALM}"
+            f"{settings.KEYCLOAK_INTERNAL_URL}/realms/{settings.KEYCLOAK_REALM}"
             "/protocol/openid-connect/certs"
         )
         if cls._jwks_client is None or cls._jwks_client_url != certs_url:

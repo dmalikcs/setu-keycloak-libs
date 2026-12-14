@@ -49,7 +49,7 @@ starting Django, set all of the following environment variables:
 - `KEYCLOAK_CLIENT_ID`
 - `KEYCLOAK_REALM`
 - `KEYCLOAK_SERVER_URL` (public HTTP or HTTPS base URL)
-- `KEYCLOAK_INTERNAL_URL` (internal HTTP or HTTPS base URL)
+- `KEYCLOAK_INTERNAL_URL` (HTTP or HTTPS base URL reachable by the Django service)
 
 Startup fails with `ImproperlyConfigured` if a required value is missing,
 blank, or invalid. `KEYCLOAK_ALGORITHMS`, `KEYCLOAK_AUDIENCE`, and
@@ -66,6 +66,9 @@ The app also configures Django REST Framework to use
 authentication class. Existing DRF authentication classes are retained after
 the Keycloak backend. The backend validates bearer-token signatures against
 Keycloak JWKS and returns a stateless `KeycloakUser`.
+The JWKS signing-key request uses `KEYCLOAK_INTERNAL_URL`, so configure it to
+an address reachable from the service runtime (for example, the Keycloak
+container's service name when both containers share a Docker network).
 
 Protect an API view with `IsKeycloakAuthenticated` to require a successfully
 validated Keycloak bearer token:
