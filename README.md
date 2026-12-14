@@ -20,7 +20,7 @@ pip install "setu-keycloak-lib @ git+https://github.com/dmalikcs/setu-keycloak-l
 - `setu_keycloak.conf`: shared configuration loading, validation, and provider settings
 - `setu_keycloak.claims`: Keycloak claim and user representation
 - `setu_keycloak.authentication`: Django REST Framework bearer-token authentication
-- `setu_keycloak.permissions`: role and scope permission classes
+- `setu_keycloak.permissions`: Keycloak-authenticated permission class
 - `setu_keycloak.django_allauth.settings`: reusable Allauth, login, and cookie settings builders
 - `setu_keycloak.django_allauth.adapters`: local-signup and Keycloak role adapters
 - `setu_keycloak.django_allauth.views`: admin login redirect and Keycloak logout view
@@ -66,3 +66,15 @@ The app also configures Django REST Framework to use
 authentication class. Existing DRF authentication classes are retained after
 the Keycloak backend. The backend validates bearer-token signatures against
 Keycloak JWKS and returns a stateless `KeycloakUser`.
+
+Protect an API view with `IsKeycloakAuthenticated` to require a successfully
+validated Keycloak bearer token:
+
+```python
+from rest_framework.views import APIView
+from setu_keycloak.permissions import IsKeycloakAuthenticated
+
+
+class ProtectedView(APIView):
+    permission_classes = [IsKeycloakAuthenticated]
+```
