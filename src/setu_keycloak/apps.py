@@ -43,3 +43,22 @@ class SetuKeycloakConfig(AppConfig):
 
         for name, value in build_keycloak_url_settings().items():
             setattr(settings, name, value)
+
+        rest_framework_settings = dict(getattr(settings, "REST_FRAMEWORK", {}))
+        existing_authentication_classes = rest_framework_settings.get(
+            "DEFAULT_AUTHENTICATION_CLASSES", []
+        )
+        if isinstance(existing_authentication_classes, str):
+            existing_authentication_classes = [existing_authentication_classes]
+        keycloak_authentication_class = (
+            "setu_keycloak.authentication.KeycloakAuthentication"
+        )
+        rest_framework_settings["DEFAULT_AUTHENTICATION_CLASSES"] = [
+            keycloak_authentication_class,
+            *(
+                authentication_class
+                for authentication_class in existing_authentication_classes
+                if authentication_class != keycloak_authentication_class
+            ),
+        ]
+        settings.REST_FRAMEWORK = rest_framework_settings

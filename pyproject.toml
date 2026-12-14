@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = [
     "django-allauth[socialaccount]>=65.0",
     "PyJWT[crypto]~=2.9.0",
+    "djangorestframework>=3.15,<4.0",
 ]
 
 [tool.setuptools.packages.find]

@@ -60,3 +60,9 @@ optional mappings with comma-separated `KEYCLOAK_STAFF_ROLES` and
 `KEYCLOAK_SUPERUSER_ROLES` environment variables. Users without either role
 are denied social signup/login to this admin integration, and local signup is
 disabled.
+
+The app also configures Django REST Framework to use
+`setu_keycloak.authentication.KeycloakAuthentication` as its default
+authentication class. Existing DRF authentication classes are retained after
+the Keycloak backend. The backend validates bearer-token signatures against
+Keycloak JWKS and returns a stateless `KeycloakUser`.

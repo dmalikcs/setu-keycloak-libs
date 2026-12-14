@@ -8,12 +8,16 @@ def test_installing_django_app_entry_configures_allauth():
 from django.conf import settings
 settings.configure(
     SECRET_KEY="test-key",
+    KEYCLOAK_ALGORITHMS=["HS256"],
     INSTALLED_APPS=[
         "django.contrib.auth",
         "django.contrib.contenttypes",
         "setu_keycloak",
     ],
     MIDDLEWARE=[],
+    REST_FRAMEWORK={
+        "DEFAULT_AUTHENTICATION_CLASSES": ["custom.auth.CustomAuthentication"]
+    },
     ROOT_URLCONF="setu_keycloak.django_allauth.urls",
     DATABASES={
         "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
@@ -23,10 +27,13 @@ import django
 django.setup()
 from django.apps import apps
 from django.urls import resolve
+from rest_framework.test import APIRequestFactory
 from types import SimpleNamespace
 from unittest.mock import patch
 from allauth.core.exceptions import ImmediateHttpResponse
 from django.http import HttpResponseForbidden
+import jwt
+from setu_keycloak.authentication import KeycloakAuthentication
 from setu_keycloak.django_allauth.adapters import (
     KeycloakSocialAdapter,
     NoLocalSignupAccountAdapter,
@@ -46,6 +53,24 @@ assert resolve("/admin/logout/").url_name == "keycloak_logout"
 assert resolve("/accounts/login/").url_name == "account_login"
 assert settings.ACCOUNT_ADAPTER.endswith("NoLocalSignupAccountAdapter")
 assert settings.SOCIALACCOUNT_ADAPTER.endswith("KeycloakSocialAdapter")
+assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
+    "setu_keycloak.authentication.KeycloakAuthentication",
+    "custom.auth.CustomAuthentication",
+]
+token = jwt.encode(
+    {
+        "sub": "user-123",
+        "preferred_username": "test-user",
+        "realm_access": {"roles": ["staff"]},
+    },
+    settings.KEYCLOAK_CLIENT_SECRET,
+    algorithm="HS256",
+)
+request = APIRequestFactory().get("/", HTTP_AUTHORIZATION=f"Bearer {token}")
+user, returned_token = KeycloakAuthentication().authenticate(request)
+assert user.username == "test-user"
+assert user.has_role("staff")
+assert returned_token == token
 assert NoLocalSignupAccountAdapter().is_open_for_signup(None) is False
 
 adapter = KeycloakSocialAdapter()

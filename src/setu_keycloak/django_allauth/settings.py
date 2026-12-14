@@ -15,6 +15,7 @@ ALLAUTH_APPS = [
     "allauth.socialaccount.providers.openid_connect",
 ]
 ALLAUTH_MIDDLEWARE = ["allauth.account.middleware.AccountMiddleware"]
+
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
