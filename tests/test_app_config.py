@@ -18,7 +18,8 @@ settings.configure(
     REST_FRAMEWORK={
         "DEFAULT_AUTHENTICATION_CLASSES": [
             "rest_framework.authentication.SessionAuthentication"
-        ]
+        ],
+        "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
     },
     ROOT_URLCONF="setu_keycloak.django_allauth.urls",
     DATABASES={
@@ -26,13 +27,16 @@ settings.configure(
     },
 )
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import IsAdminUser
 from rest_framework.settings import api_settings
 assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [SessionAuthentication]
+assert api_settings.DEFAULT_PERMISSION_CLASSES == [IsAdminUser]
 import django
 django.setup()
 from django.apps import apps
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
+from rest_framework.exceptions import AuthenticationFailed
 from types import SimpleNamespace
 from unittest.mock import patch
 from allauth.core.exceptions import ImmediateHttpResponse
@@ -63,15 +67,24 @@ assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
     "setu_keycloak.authentication.KeycloakAuthentication",
     "rest_framework.authentication.SessionAuthentication",
 ]
+assert settings.REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] == [
+    "setu_keycloak.permissions.IsKeycloakApiUser",
+    "rest_framework.permissions.IsAdminUser",
+]
 assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [
     KeycloakAuthentication,
     SessionAuthentication,
 ]
+from setu_keycloak.permissions import IsKeycloakApiUser
+assert api_settings.DEFAULT_PERMISSION_CLASSES == [IsKeycloakApiUser, IsAdminUser]
 token = jwt.encode(
     {
         "sub": "user-123",
         "preferred_username": "test-user",
         "realm_access": {"roles": ["staff"]},
+        "iss": settings.KEYCLOAK_ISSUER,
+        "aud": settings.KEYCLOAK_AUDIENCE,
+        "resource_access": {"test-api": {"roles": ["api-admin"]}},
     },
     settings.KEYCLOAK_CLIENT_SECRET,
     algorithm="HS256",
@@ -80,7 +93,30 @@ request = APIRequestFactory().get("/", HTTP_AUTHORIZATION=f"Bearer {token}")
 user, returned_token = KeycloakAuthentication().authenticate(request)
 assert user.username == "test-user"
 assert user.has_role("staff")
+assert user.has_client_role("test-api", "api-admin")
 assert returned_token == token
+
+for invalid_claim in ({"iss": "https://wrong.example/realm"}, {"aud": "other-api"}):
+    invalid_payload = {
+        "sub": "user-123",
+        "iss": settings.KEYCLOAK_ISSUER,
+        "aud": settings.KEYCLOAK_AUDIENCE,
+        **invalid_claim,
+    }
+    invalid_token = jwt.encode(
+        invalid_payload,
+        settings.KEYCLOAK_CLIENT_SECRET,
+        algorithm="HS256",
+    )
+    invalid_request = APIRequestFactory().get(
+        "/", HTTP_AUTHORIZATION=f"Bearer {invalid_token}"
+    )
+    try:
+        KeycloakAuthentication().authenticate(invalid_request)
+    except AuthenticationFailed:
+        pass
+    else:
+        raise AssertionError("incorrect issuer or audience was accepted")
 
 KeycloakAuthentication._jwks_client = None
 KeycloakAuthentication._jwks_client_url = None
@@ -97,7 +133,13 @@ adapter = KeycloakSocialAdapter()
 staff_user = SimpleNamespace(pk=None, is_staff=False, is_superuser=False)
 staff_login = SimpleNamespace(
     account=SimpleNamespace(
-        extra_data={"userinfo": {"realm_access": {"roles": ["staff"]}}}
+        extra_data={
+            "userinfo": {
+                "resource_access": {
+                    "test-client": {"roles": ["django-admin-staff"]}
+                }
+            }
+        }
     ),
     user=staff_user,
 )
@@ -109,7 +151,13 @@ assert staff_user.is_superuser is False
 admin_user = SimpleNamespace(pk=None, is_staff=False, is_superuser=False)
 admin_login = SimpleNamespace(
     account=SimpleNamespace(
-        extra_data={"id_token": {"realm_access": {"roles": ["admin"]}}}
+        extra_data={
+            "id_token": {
+                "resource_access": {
+                    "test-client": {"roles": ["django-admin-superuser"]}
+                }
+            }
+        }
     ),
     user=admin_user,
 )
@@ -118,10 +166,32 @@ assert admin_user.is_staff is True
 assert admin_user.is_superuser is True
 
 unauthorized_login = SimpleNamespace(
-    account=SimpleNamespace(extra_data={"realm_access": {"roles": ["viewer"]}}),
+    account=SimpleNamespace(
+        extra_data={
+            "resource_access": {
+                "test-client": {"roles": ["viewer"]},
+            }
+        }
+    ),
     user=SimpleNamespace(pk=None, is_staff=False, is_superuser=False),
 )
 assert adapter.is_open_for_signup(None, unauthorized_login) is False
+realm_staff_login = SimpleNamespace(
+    account=SimpleNamespace(extra_data={"realm_access": {"roles": ["staff"]}}),
+    user=SimpleNamespace(pk=None, is_staff=False, is_superuser=False),
+)
+assert adapter.is_open_for_signup(None, realm_staff_login) is False
+other_client_login = SimpleNamespace(
+    account=SimpleNamespace(
+        extra_data={
+            "resource_access": {
+                "another-service": {"roles": ["django-admin-superuser"]}
+            }
+        }
+    ),
+    user=SimpleNamespace(pk=None, is_staff=False, is_superuser=False),
+)
+assert adapter.is_open_for_signup(None, other_client_login) is False
 with patch(
     "setu_keycloak.django_allauth.adapters.render",
     return_value=HttpResponseForbidden(),
@@ -140,8 +210,11 @@ with patch(
         "KEYCLOAK_REALM": "test-realm",
         "KEYCLOAK_SERVER_URL": "https://login.example.test",
         "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080",
-        "KEYCLOAK_STAFF_ROLES": "staff",
-        "KEYCLOAK_SUPERUSER_ROLES": "admin,superuser",
+        "KEYCLOAK_API_CLIENT_ID": "test-api",
+        "KEYCLOAK_AUDIENCE": "test-api",
+        "KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES": "django-admin-staff",
+        "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES": "django-admin-superuser",
+        "KEYCLOAK_API_ALLOWED_ROLES": "api-user,api-admin",
     }
 
     subprocess.run(

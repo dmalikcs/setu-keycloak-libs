@@ -20,7 +20,7 @@ pip install "setu-keycloak-lib @ git+https://github.com/dmalikcs/setu-keycloak-l
 - `setu_keycloak.conf`: shared configuration loading, validation, and provider settings
 - `setu_keycloak.claims`: Keycloak claim and user representation
 - `setu_keycloak.authentication`: Django REST Framework bearer-token authentication
-- `setu_keycloak.permissions`: Keycloak-authenticated permission class
+- `setu_keycloak.permissions`: API, role, and scope permission classes
 - `setu_keycloak.django_allauth.settings`: reusable Allauth, login, and cookie settings builders
 - `setu_keycloak.django_allauth.adapters`: local-signup and Keycloak role adapters
 - `setu_keycloak.django_allauth.views`: admin login redirect and Keycloak logout view
@@ -50,34 +50,51 @@ starting Django, set all of the following environment variables:
 - `KEYCLOAK_REALM`
 - `KEYCLOAK_SERVER_URL` (public HTTP or HTTPS base URL)
 - `KEYCLOAK_INTERNAL_URL` (HTTP or HTTPS base URL reachable by the Django service)
+- `KEYCLOAK_AUDIENCE` (this API's expected audience)
 
 Startup fails with `ImproperlyConfigured` if a required value is missing,
-blank, or invalid. `KEYCLOAK_ALGORITHMS`, `KEYCLOAK_AUDIENCE`, and
-`KEYCLOAK_JWKS_CACHE_TTL` are optional and have no defaults in this package.
-The default `staff` realm role grants Django admin staff access, and the
-`admin` and `superuser` realm roles grant superuser access. Override these
-optional mappings with comma-separated `KEYCLOAK_STAFF_ROLES` and
-`KEYCLOAK_SUPERUSER_ROLES` environment variables. Users without either role
-are denied social signup/login to this admin integration, and local signup is
-disabled.
+blank, or invalid. `KEYCLOAK_ALGORITHMS` and `KEYCLOAK_JWKS_CACHE_TTL` are
+optional. `KEYCLOAK_ISSUER` optionally overrides the expected token issuer; by
+default it is derived from `KEYCLOAK_SERVER_URL` and `KEYCLOAK_REALM`.
+`KEYCLOAK_API_CLIENT_ID` identifies this service's API client and defaults to
+`KEYCLOAK_CLIENT_ID`.
 
 The app also configures Django REST Framework to use
 `setu_keycloak.authentication.KeycloakAuthentication` as its default
 authentication class. Existing DRF authentication classes are retained after
-the Keycloak backend. The backend validates bearer-token signatures against
-Keycloak JWKS and returns a stateless `KeycloakUser`.
+the Keycloak backend. The backend validates bearer-token signatures, issuer,
+and audience, fetches signing keys from Keycloak JWKS, and returns a stateless
+`KeycloakUser`.
 The JWKS signing-key request uses `KEYCLOAK_INTERNAL_URL`, so configure it to
 an address reachable from the service runtime (for example, the Keycloak
 container's service name when both containers share a Docker network).
 
-Protect an API view with `IsKeycloakAuthenticated` to require a successfully
-validated Keycloak bearer token:
+## Separate Admin and API roles
+
+The Django Admin adapter checks roles on the OIDC client identified by
+`KEYCLOAK_CLIENT_ID`. Its default staff and superuser roles are
+`django-admin-staff` and `django-admin-superuser`. Configure these lists with
+`KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES` and
+`KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES`. Assign these client roles to
+service-specific Keycloak groups; group membership alone is not checked. The
+roles must be present in the OIDC claims exposed to Allauth.
+
+The API permission checks roles only on `KEYCLOAK_API_CLIENT_ID` (defaults to
+`KEYCLOAK_CLIENT_ID`). By default, `api-user` or `api-admin` grants API access;
+configure the allowed list with `KEYCLOAK_API_ALLOWED_ROLES`. A Keycloak
+`platform-admin` composite role can contain each service's `api-admin` client
+role. Each service then authorizes against its own client's role.
+
+`IsKeycloakApiUser` is the package's default API permission. Public views can
+explicitly use DRF's `AllowAny`. For more granular access, use the
+service-scoped `request.user.has_client_role(client_id, role)` check in a
+permission, or apply `HasKeycloakRole` / `HasKeycloakScope`:
 
 ```python
 from rest_framework.views import APIView
-from setu_keycloak.permissions import IsKeycloakAuthenticated
+from setu_keycloak.permissions import HasKeycloakRole
 
 
 class ProtectedView(APIView):
-    permission_classes = [IsKeycloakAuthenticated]
+    permission_classes = [HasKeycloakRole("api-admin")]
 ```

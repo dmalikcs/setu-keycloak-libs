@@ -20,9 +20,12 @@ class KeycloakUser:
         realm_roles = set(realm_access.get("roles", []))
 
         client_roles = set()
+        self.client_roles: Dict[str, Set[str]] = {}
         resource_access = payload.get("resource_access", {})
         for client, client_data in resource_access.items():
-            for role in client_data.get("roles", []):
+            roles = set(client_data.get("roles", []))
+            self.client_roles[client] = roles
+            for role in roles:
                 client_roles.add(f"{client}:{role}")
                 client_roles.add(role)
 
@@ -42,8 +45,12 @@ class KeycloakUser:
         return False
 
     def has_role(self, role: str) -> bool:
-        """Check whether the user has a realm or client role."""
+        """Check for a realm role or an unqualified client role."""
         return role in self.roles
+
+    def has_client_role(self, client_id: str, role: str) -> bool:
+        """Check whether the user has a role on one specific Keycloak client."""
+        return role in self.client_roles.get(client_id, set())
 
     def has_scope(self, scope: str) -> bool:
         """Check whether the token includes an OIDC scope."""

@@ -7,7 +7,7 @@ from django.conf import settings
 from django.shortcuts import render
 
 
-def _roles(sociallogin) -> set[str]:
+def _client_roles(sociallogin, client_id: str) -> set[str]:
     extra = sociallogin.account.extra_data or {}
     if not isinstance(extra, dict):
         return set()
@@ -20,10 +20,13 @@ def _roles(sociallogin) -> set[str]:
 
     roles = set()
     for claims in claim_sources:
-        realm_access = claims.get("realm_access")
-        if not isinstance(realm_access, dict):
+        resource_access = claims.get("resource_access")
+        if not isinstance(resource_access, dict):
             continue
-        claim_roles = realm_access.get("roles", [])
+        client_access = resource_access.get(client_id)
+        if not isinstance(client_access, dict):
+            continue
+        claim_roles = client_access.get("roles", [])
         if isinstance(claim_roles, list):
             roles.update(role for role in claim_roles if isinstance(role, str))
     return roles
@@ -44,22 +47,26 @@ class NoLocalSignupAccountAdapter(DefaultAccountAdapter):
 
 
 class KeycloakSocialAdapter(DefaultSocialAccountAdapter):
-    """Allow only configured Keycloak roles to access the Django admin."""
+    """Allow only this service client's configured admin roles."""
 
     def is_open_for_signup(self, request, sociallogin) -> bool:
-        roles = _roles(sociallogin)
+        roles = _client_roles(sociallogin, settings.KEYCLOAK_CLIENT_ID)
         permitted_roles = _configured_roles(
-            "KEYCLOAK_STAFF_ROLES", {"staff"}
+            "KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES", {"django-admin-staff"}
         ) | _configured_roles(
-            "KEYCLOAK_SUPERUSER_ROLES", {"admin", "superuser"}
+            "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES",
+            {"django-admin-superuser"},
         )
         return bool(roles & permitted_roles)
 
     def pre_social_login(self, request, sociallogin) -> None:
-        roles = _roles(sociallogin)
-        staff_roles = _configured_roles("KEYCLOAK_STAFF_ROLES", {"staff"})
+        roles = _client_roles(sociallogin, settings.KEYCLOAK_CLIENT_ID)
+        staff_roles = _configured_roles(
+            "KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES", {"django-admin-staff"}
+        )
         superuser_roles = _configured_roles(
-            "KEYCLOAK_SUPERUSER_ROLES", {"admin", "superuser"}
+            "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES",
+            {"django-admin-superuser"},
         )
         if not roles & (staff_roles | superuser_roles):
             template = getattr(
@@ -75,9 +82,10 @@ class KeycloakSocialAdapter(DefaultSocialAccountAdapter):
 
     def populate_user(self, request, sociallogin, data):
         user = super().populate_user(request, sociallogin, data)
-        roles = _roles(sociallogin)
+        roles = _client_roles(sociallogin, settings.KEYCLOAK_CLIENT_ID)
         superuser_roles = _configured_roles(
-            "KEYCLOAK_SUPERUSER_ROLES", {"admin", "superuser"}
+            "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES",
+            {"django-admin-superuser"},
         )
         user.is_staff = True
         user.is_superuser = bool(roles & superuser_roles)

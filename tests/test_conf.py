@@ -12,10 +12,12 @@ def keycloak_environment(monkeypatch):
         "KEYCLOAK_REALM": "swachh",
         "KEYCLOAK_SERVER_URL": "https://login.example.test/",
         "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080/",
+        "KEYCLOAK_AUDIENCE": "iot-service",
     }
     optional_names = (
         "KEYCLOAK_ALGORITHMS",
-        "KEYCLOAK_AUDIENCE",
+        "KEYCLOAK_ISSUER",
+        "KEYCLOAK_API_CLIENT_ID",
         "KEYCLOAK_JWKS_CACHE_TTL",
     )
     for name in (*REQUIRED_ENV_VARS, *optional_names):
@@ -34,13 +36,29 @@ def test_build_keycloak_settings_uses_required_environment(keycloak_environment)
     assert settings["KEYCLOAK_REALM"] == "swachh"
     assert settings["KEYCLOAK_CLIENT_ID"] == "iot-service"
     assert settings["KEYCLOAK_CLIENT_SECRET"] == "test-client-secret"
+    assert settings["KEYCLOAK_API_CLIENT_ID"] == "iot-service"
+    assert settings["KEYCLOAK_AUDIENCE"] == "iot-service"
+    assert settings["KEYCLOAK_ISSUER"] == "https://login.example.test/realms/swachh"
     assert provider["settings"]["server_url"] == "http://keycloak:8080/realms/swachh"
-    assert provider["settings"]["openid_configuration_overrides"]["issuer"] == (
-        "https://login.example.test/realms/swachh"
-    )
+    assert provider["settings"]["openid_configuration_overrides"]["issuer"] == settings[
+        "KEYCLOAK_ISSUER"
+    ]
     assert "KEYCLOAK_ALGORITHMS" not in settings
-    assert "KEYCLOAK_AUDIENCE" not in settings
     assert "KEYCLOAK_JWKS_CACHE_TTL" not in settings
+
+
+def test_build_keycloak_settings_accepts_explicit_issuer_and_api_client_id(
+    monkeypatch, keycloak_environment
+):
+    monkeypatch.setenv(
+        "KEYCLOAK_ISSUER", "http://127.0.0.1:8080/realms/swachh"
+    )
+    monkeypatch.setenv("KEYCLOAK_API_CLIENT_ID", "setu-iot-ms")
+
+    settings = build_keycloak_settings()
+
+    assert settings["KEYCLOAK_ISSUER"] == "http://127.0.0.1:8080/realms/swachh"
+    assert settings["KEYCLOAK_API_CLIENT_ID"] == "setu-iot-ms"
 
 
 @pytest.mark.parametrize("missing_name", REQUIRED_ENV_VARS)
@@ -79,6 +97,9 @@ def test_build_keycloak_settings_reports_all_missing_values_in_one_pass(
         ("KEYCLOAK_INTERNAL_URL", "http://"),
         ("KEYCLOAK_INTERNAL_URL", "http://login.example.test/path?query=1"),
         ("KEYCLOAK_CLIENT_ID", "client id"),
+        ("KEYCLOAK_AUDIENCE", "audience with spaces"),
+        ("KEYCLOAK_API_CLIENT_ID", "client id"),
+        ("KEYCLOAK_ISSUER", "ftp://login.example.test/issuer"),
         ("KEYCLOAK_REALM", "realm/path"),
         ("KEYCLOAK_REALM", "realm name"),
         ("KEYCLOAK_CLIENT_SECRET", "   "),

@@ -63,14 +63,16 @@ class KeycloakAuthentication(BaseAuthentication):
                     f"Algorithm '{algorithm}' is not permitted."
                 )
 
-            audience = getattr(settings, "KEYCLOAK_AUDIENCE", None)
+            audience = settings.KEYCLOAK_AUDIENCE
+            issuer = settings.KEYCLOAK_ISSUER
             if algorithm in {"HS256", "HS384", "HS512"}:
                 return jwt.decode(
                     token,
                     settings.KEYCLOAK_CLIENT_SECRET,
                     algorithms=[algorithm],
-                    options={"verify_aud": bool(audience)},
+                    options={"verify_aud": True, "verify_iss": True},
                     audience=audience,
+                    issuer=issuer,
                 )
 
             signing_key = self.get_jwks_client().get_signing_key_from_jwt(token)
@@ -79,10 +81,11 @@ class KeycloakAuthentication(BaseAuthentication):
                 signing_key.key,
                 algorithms=allowed_algorithms,
                 options={
-                    "verify_aud": bool(audience),
-                    "verify_iss": False,
+                    "verify_aud": True,
+                    "verify_iss": True,
                 },
                 audience=audience,
+                issuer=issuer,
             )
 
         except AuthenticationFailed:

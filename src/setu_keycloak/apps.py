@@ -64,4 +64,19 @@ class SetuKeycloakConfig(AppConfig):
         settings.REST_FRAMEWORK = rest_framework_settings
         from rest_framework.settings import api_settings
 
+        existing_permission_classes = rest_framework_settings.get(
+            "DEFAULT_PERMISSION_CLASSES", []
+        )
+        if isinstance(existing_permission_classes, str):
+            existing_permission_classes = [existing_permission_classes]
+        keycloak_permission_class = "setu_keycloak.permissions.IsKeycloakApiUser"
+        rest_framework_settings["DEFAULT_PERMISSION_CLASSES"] = [
+            keycloak_permission_class,
+            *(
+                permission_class
+                for permission_class in existing_permission_classes
+                if permission_class != keycloak_permission_class
+            ),
+        ]
+        settings.REST_FRAMEWORK = rest_framework_settings
         api_settings.reload()

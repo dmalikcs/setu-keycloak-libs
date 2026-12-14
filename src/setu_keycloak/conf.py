@@ -13,6 +13,7 @@ REQUIRED_ENV_VARS = (
     "KEYCLOAK_REALM",
     "KEYCLOAK_SERVER_URL",
     "KEYCLOAK_INTERNAL_URL",
+    "KEYCLOAK_AUDIENCE",
 )
 
 
@@ -53,12 +54,40 @@ def _validated_base_url(name: str, value: str) -> str:
     return value.rstrip("/")
 
 
+def _validated_issuer(value: str) -> str:
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+        parsed.port
+    except ValueError as exc:
+        raise ImproperlyConfigured(
+            "KEYCLOAK_ISSUER must be a valid absolute HTTP or HTTPS issuer URL."
+        ) from exc
+
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or not parsed.path
+        or parsed.query
+        or parsed.fragment
+        or any(character.isspace() for character in value)
+    ):
+        raise ImproperlyConfigured(
+            "KEYCLOAK_ISSUER must be a valid absolute HTTP or HTTPS issuer URL."
+        )
+
+    return value
+
+
 def build_keycloak_settings() -> dict[str, Any]:
     """Load required Keycloak environment and build Django provider settings."""
     required = _load_required_environment()
     client_secret = required["KEYCLOAK_CLIENT_SECRET"]
     client_id = required["KEYCLOAK_CLIENT_ID"]
     realm = required["KEYCLOAK_REALM"]
+    audience = required["KEYCLOAK_AUDIENCE"]
     server_url = _validated_base_url(
         "KEYCLOAK_SERVER_URL", required["KEYCLOAK_SERVER_URL"]
     )
@@ -68,6 +97,8 @@ def build_keycloak_settings() -> dict[str, Any]:
 
     if any(character.isspace() for character in client_id):
         raise ImproperlyConfigured("KEYCLOAK_CLIENT_ID must not contain whitespace.")
+    if any(character.isspace() for character in audience):
+        raise ImproperlyConfigured("KEYCLOAK_AUDIENCE must not contain whitespace.")
     if any(character in realm for character in ("/", "?", "#")) or any(
         character.isspace() for character in realm
     ):
@@ -77,6 +108,13 @@ def build_keycloak_settings() -> dict[str, Any]:
 
     realm_path = quote(realm, safe="")
     realm_url = f"{server_url}/realms/{realm_path}"
+    issuer_override = os.environ.get("KEYCLOAK_ISSUER", "").strip()
+    issuer = _validated_issuer(issuer_override or realm_url)
+    api_client_id = os.environ.get("KEYCLOAK_API_CLIENT_ID", client_id).strip()
+    if not api_client_id or any(character.isspace() for character in api_client_id):
+        raise ImproperlyConfigured(
+            "KEYCLOAK_API_CLIENT_ID must be a non-empty client ID without whitespace."
+        )
     optional_settings: dict[str, Any] = {}
 
     if "KEYCLOAK_ALGORITHMS" in os.environ:
@@ -88,11 +126,6 @@ def build_keycloak_settings() -> dict[str, Any]:
         if not algorithms:
             raise ImproperlyConfigured("KEYCLOAK_ALGORITHMS must not be empty.")
         optional_settings["KEYCLOAK_ALGORITHMS"] = algorithms
-
-    if "KEYCLOAK_AUDIENCE" in os.environ:
-        audience = os.environ["KEYCLOAK_AUDIENCE"].strip()
-        if audience:
-            optional_settings["KEYCLOAK_AUDIENCE"] = audience
 
     if "KEYCLOAK_JWKS_CACHE_TTL" in os.environ:
         try:
@@ -111,9 +144,12 @@ def build_keycloak_settings() -> dict[str, Any]:
         "KEYCLOAK_URL": server_url,
         "KEYCLOAK_SERVER_URL": server_url,
         "KEYCLOAK_INTERNAL_URL": internal_url,
+        "KEYCLOAK_ISSUER": issuer,
         "KEYCLOAK_REALM": realm,
         "KEYCLOAK_CLIENT_ID": client_id,
         "KEYCLOAK_CLIENT_SECRET": client_secret,
+        "KEYCLOAK_API_CLIENT_ID": api_client_id,
+        "KEYCLOAK_AUDIENCE": audience,
         "SOCIALACCOUNT_PROVIDERS": {
             "openid_connect": {
                 "APPS": [
@@ -126,7 +162,7 @@ def build_keycloak_settings() -> dict[str, Any]:
                             "server_url": f"{internal_url}/realms/{realm_path}",
                             "fetch_userinfo": False,
                             "openid_configuration_overrides": {
-                                "issuer": realm_url,
+                                "issuer": issuer,
                                 "authorization_endpoint": (
                                     f"{realm_url}/protocol/openid-connect/auth"
                                 ),

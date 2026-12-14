@@ -4,6 +4,7 @@ import os
 from collections.abc import Sequence
 from typing import Any
 
+from django.core.exceptions import ImproperlyConfigured
 from django.urls import reverse_lazy
 
 
@@ -26,7 +27,10 @@ def _role_setting(name: str, defaults: set[str]) -> set[str]:
     configured = os.environ.get(name)
     if configured is None:
         return defaults
-    return {role.strip() for role in configured.split(",") if role.strip()}
+    roles = {role.strip() for role in configured.split(",") if role.strip()}
+    if not roles:
+        raise ImproperlyConfigured(f"{name} must contain at least one role.")
+    return roles
 
 
 def build_allauth_settings(
@@ -56,9 +60,15 @@ def build_allauth_settings(
         "SOCIALACCOUNT_AUTO_SIGNUP": True,
         "SOCIALACCOUNT_STORE_TOKENS": False,
         "ACCOUNT_EMAIL_VERIFICATION": "none",
-        "KEYCLOAK_STAFF_ROLES": _role_setting("KEYCLOAK_STAFF_ROLES", {"staff"}),
-        "KEYCLOAK_SUPERUSER_ROLES": _role_setting(
-            "KEYCLOAK_SUPERUSER_ROLES", {"admin", "superuser"}
+        "KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES": _role_setting(
+            "KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES", {"django-admin-staff"}
+        ),
+        "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES": _role_setting(
+            "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES",
+            {"django-admin-superuser"},
+        ),
+        "KEYCLOAK_API_ALLOWED_ROLES": _role_setting(
+            "KEYCLOAK_API_ALLOWED_ROLES", {"api-user", "api-admin"}
         ),
     }
 

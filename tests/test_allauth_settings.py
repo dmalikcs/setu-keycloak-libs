@@ -1,3 +1,6 @@
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+
 from setu_keycloak.django_allauth.settings import (
     build_allauth_settings,
     build_keycloak_url_settings,
@@ -5,8 +8,9 @@ from setu_keycloak.django_allauth.settings import (
 
 
 def test_build_allauth_settings_adds_required_apps_and_defaults(monkeypatch):
-    monkeypatch.delenv("KEYCLOAK_STAFF_ROLES", raising=False)
-    monkeypatch.delenv("KEYCLOAK_SUPERUSER_ROLES", raising=False)
+    monkeypatch.delenv("KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES", raising=False)
+    monkeypatch.delenv("KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES", raising=False)
+    monkeypatch.delenv("KEYCLOAK_API_ALLOWED_ROLES", raising=False)
     settings = build_allauth_settings(
         installed_apps=["django.contrib.auth", "setu_keycloak"],
         middleware=["django.contrib.sessions.middleware.SessionMiddleware"],
@@ -22,8 +26,13 @@ def test_build_allauth_settings_adds_required_apps_and_defaults(monkeypatch):
     assert settings["SOCIALACCOUNT_ADAPTER"] == (
         "setu_keycloak.django_allauth.adapters.KeycloakSocialAdapter"
     )
-    assert settings["KEYCLOAK_STAFF_ROLES"] == {"staff"}
-    assert settings["KEYCLOAK_SUPERUSER_ROLES"] == {"admin", "superuser"}
+    assert settings["KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES"] == {
+        "django-admin-staff"
+    }
+    assert settings["KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES"] == {
+        "django-admin-superuser"
+    }
+    assert settings["KEYCLOAK_API_ALLOWED_ROLES"] == {"api-user", "api-admin"}
 
 
 def test_build_allauth_settings_does_not_duplicate_apps_or_middleware():
@@ -36,6 +45,15 @@ def test_build_allauth_settings_does_not_duplicate_apps_or_middleware():
     assert settings["MIDDLEWARE"].count(
         "allauth.account.middleware.AccountMiddleware"
     ) == 1
+
+
+def test_build_allauth_settings_rejects_empty_role_mapping(monkeypatch):
+    monkeypatch.setenv("KEYCLOAK_API_ALLOWED_ROLES", " , ")
+
+    with pytest.raises(
+        ImproperlyConfigured, match="KEYCLOAK_API_ALLOWED_ROLES"
+    ):
+        build_allauth_settings(installed_apps=[], middleware=[])
 
 
 def test_build_keycloak_url_settings_uses_script_prefix_for_cookie_scope(monkeypatch):
