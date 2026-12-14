@@ -9,6 +9,9 @@ from django.conf import settings
 settings.configure(
     SECRET_KEY="test-key",
     KEYCLOAK_ALGORITHMS=["HS256"],
+    KEYCLOAK_API_CLIENT_ID="test-api",
+    KEYCLOAK_API_ISSUER="http://127.0.0.1:8080/realms/test-realm",
+    KEYCLOAK_API_USER_ROLE="TEST_API_USER",
     INSTALLED_APPS=[
         "django.contrib.auth",
         "django.contrib.contenttypes",
@@ -54,6 +57,10 @@ assert "allauth.account.middleware.AccountMiddleware" in settings.MIDDLEWARE
 assert settings.KEYCLOAK_CLIENT_ID == "test-client"
 assert settings.KEYCLOAK_REALM == "test-realm"
 assert settings.KEYCLOAK_INTERNAL_URL == "http://keycloak:8080"
+assert settings.KEYCLOAK_API_CLIENT_ID == "test-api"
+assert settings.KEYCLOAK_API_ISSUER == "http://127.0.0.1:8080/realms/test-realm"
+assert settings.KEYCLOAK_API_USER_ROLE == "TEST_API_USER"
+assert settings.KEYCLOAK_ISSUER == "https://login.example.test/realms/test-realm"
 assert (
     settings.SOCIALACCOUNT_PROVIDERS["openid_connect"]["APPS"][0]["client_id"]
     == "test-client"
@@ -82,9 +89,9 @@ token = jwt.encode(
         "sub": "user-123",
         "preferred_username": "test-user",
         "realm_access": {"roles": ["staff"]},
-        "iss": settings.KEYCLOAK_ISSUER,
+        "iss": settings.KEYCLOAK_API_ISSUER,
         "aud": settings.KEYCLOAK_AUDIENCE,
-        "resource_access": {"test-api": {"roles": ["api-admin"]}},
+        "resource_access": {"test-api": {"roles": ["TEST_API_USER"]}},
     },
     settings.KEYCLOAK_CLIENT_SECRET,
     algorithm="HS256",
@@ -93,13 +100,13 @@ request = APIRequestFactory().get("/", HTTP_AUTHORIZATION=f"Bearer {token}")
 user, returned_token = KeycloakAuthentication().authenticate(request)
 assert user.username == "test-user"
 assert user.has_role("staff")
-assert user.has_client_role("test-api", "api-admin")
+assert user.has_client_role("test-api", "TEST_API_USER")
 assert returned_token == token
 
 for invalid_claim in ({"iss": "https://wrong.example/realm"}, {"aud": "other-api"}):
     invalid_payload = {
         "sub": "user-123",
-        "iss": settings.KEYCLOAK_ISSUER,
+        "iss": settings.KEYCLOAK_API_ISSUER,
         "aud": settings.KEYCLOAK_AUDIENCE,
         **invalid_claim,
     }
@@ -210,11 +217,10 @@ with patch(
         "KEYCLOAK_REALM": "test-realm",
         "KEYCLOAK_SERVER_URL": "https://login.example.test",
         "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080",
-        "KEYCLOAK_API_CLIENT_ID": "test-api",
+        "KEYCLOAK_API_CLIENT_ID": "environment-api",
         "KEYCLOAK_AUDIENCE": "test-api",
         "KEYCLOAK_DJANGO_ADMIN_STAFF_ROLES": "django-admin-staff",
         "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES": "django-admin-superuser",
-        "KEYCLOAK_API_ALLOWED_ROLES": "api-user,api-admin",
     }
 
     subprocess.run(

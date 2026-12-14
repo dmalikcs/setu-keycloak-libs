@@ -64,7 +64,7 @@ class KeycloakAuthentication(BaseAuthentication):
                 )
 
             audience = settings.KEYCLOAK_AUDIENCE
-            issuer = settings.KEYCLOAK_ISSUER
+            issuer = settings.KEYCLOAK_API_ISSUER
             if algorithm in {"HS256", "HS384", "HS512"}:
                 return jwt.decode(
                     token,

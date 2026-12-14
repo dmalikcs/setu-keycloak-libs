@@ -67,9 +67,6 @@ def build_allauth_settings(
             "KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES",
             {"django-admin-superuser"},
         ),
-        "KEYCLOAK_API_ALLOWED_ROLES": _role_setting(
-            "KEYCLOAK_API_ALLOWED_ROLES", {"api-user", "api-admin"}
-        ),
     }
 
 

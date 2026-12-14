@@ -81,7 +81,11 @@ def _validated_issuer(value: str) -> str:
     return value
 
 
-def build_keycloak_settings() -> dict[str, Any]:
+def build_keycloak_settings(
+    *,
+    api_client_id: str | None = None,
+    api_issuer: str | None = None,
+) -> dict[str, Any]:
     """Load required Keycloak environment and build Django provider settings."""
     required = _load_required_environment()
     client_secret = required["KEYCLOAK_CLIENT_SECRET"]
@@ -110,8 +114,17 @@ def build_keycloak_settings() -> dict[str, Any]:
     realm_url = f"{server_url}/realms/{realm_path}"
     issuer_override = os.environ.get("KEYCLOAK_ISSUER", "").strip()
     issuer = _validated_issuer(issuer_override or realm_url)
-    api_client_id = os.environ.get("KEYCLOAK_API_CLIENT_ID", client_id).strip()
-    if not api_client_id or any(character.isspace() for character in api_client_id):
+    configured_api_issuer = _validated_issuer(
+        issuer if api_issuer is None else api_issuer
+    )
+    configured_api_client_id = (
+        api_client_id
+        if api_client_id is not None
+        else os.environ.get("KEYCLOAK_API_CLIENT_ID", client_id)
+    ).strip()
+    if not configured_api_client_id or any(
+        character.isspace() for character in configured_api_client_id
+    ):
         raise ImproperlyConfigured(
             "KEYCLOAK_API_CLIENT_ID must be a non-empty client ID without whitespace."
         )
@@ -145,10 +158,11 @@ def build_keycloak_settings() -> dict[str, Any]:
         "KEYCLOAK_SERVER_URL": server_url,
         "KEYCLOAK_INTERNAL_URL": internal_url,
         "KEYCLOAK_ISSUER": issuer,
+        "KEYCLOAK_API_ISSUER": configured_api_issuer,
         "KEYCLOAK_REALM": realm,
         "KEYCLOAK_CLIENT_ID": client_id,
         "KEYCLOAK_CLIENT_SECRET": client_secret,
-        "KEYCLOAK_API_CLIENT_ID": api_client_id,
+        "KEYCLOAK_API_CLIENT_ID": configured_api_client_id,
         "KEYCLOAK_AUDIENCE": audience,
         "SOCIALACCOUNT_PROVIDERS": {
             "openid_connect": {

@@ -19,7 +19,10 @@ class SetuKeycloakConfig(AppConfig):
 
     @staticmethod
     def _configure_settings():
-        keycloak_settings = build_keycloak_settings()
+        keycloak_settings = build_keycloak_settings(
+            api_client_id=getattr(settings, "KEYCLOAK_API_CLIENT_ID", None),
+            api_issuer=getattr(settings, "KEYCLOAK_API_ISSUER", None),
+        )
         allauth_settings = build_allauth_settings(
             installed_apps=settings.INSTALLED_APPS,
             middleware=settings.MIDDLEWARE,

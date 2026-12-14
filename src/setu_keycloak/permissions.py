@@ -6,14 +6,15 @@ from rest_framework.permissions import BasePermission
 from setu_keycloak.claims import KeycloakUser
 
 
-def _configured_roles(setting_name: str, defaults: set[str]) -> set[str]:
-    if not settings.configured:
-        return defaults
+def _has_api_client_role(request, role: str) -> bool:
+    if not settings.configured or not isinstance(request.user, KeycloakUser):
+        return False
 
-    roles = getattr(settings, setting_name, defaults)
-    if isinstance(roles, str):
-        return {role.strip() for role in roles.split(",") if role.strip()}
-    return set(roles)
+    api_client_id = getattr(settings, "KEYCLOAK_API_CLIENT_ID", None)
+    if not api_client_id or not role:
+        return False
+
+    return request.user.has_client_role(api_client_id, role)
 
 
 class IsKeycloakAuthenticated(BasePermission):
@@ -31,24 +32,12 @@ class IsKeycloakStaffOrSuperuser(BasePermission):
 
 
 class IsKeycloakApiUser(BasePermission):
-    """Allow Keycloak users holding an allowed role on this service's API client."""
+    """Require the configured API-user role on this service's API client."""
 
     def has_permission(self, request, view) -> bool:
-        if not isinstance(request.user, KeycloakUser):
-            return False
-        if not settings.configured:
-            return False
-
-        api_client_id = getattr(settings, "KEYCLOAK_API_CLIENT_ID", None)
-        if not api_client_id:
-            return False
-
-        allowed_roles = _configured_roles(
-            "KEYCLOAK_API_ALLOWED_ROLES", {"api-user", "api-admin"}
-        )
-        return any(
-            request.user.has_client_role(api_client_id, role)
-            for role in allowed_roles
+        api_user_role = getattr(settings, "KEYCLOAK_API_USER_ROLE", "API_USER")
+        return _has_api_client_role(
+            request, api_user_role.strip() if isinstance(api_user_role, str) else ""
         )
 
 

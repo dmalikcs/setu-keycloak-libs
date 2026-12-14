@@ -33,14 +33,14 @@ def test_api_user_permission_allows_a_role_from_the_configured_client():
     configured_settings = SimpleNamespace(
         configured=True,
         KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
-        KEYCLOAK_API_ALLOWED_ROLES={"api-user", "api-admin"},
+        KEYCLOAK_API_USER_ROLE="IOT_API_USER",
     )
     request = SimpleNamespace(
         user=KeycloakUser(
             {
                 "sub": "api-user",
                 "resource_access": {
-                    "setu-iot-ms": {"roles": ["api-admin"]},
+                    "setu-iot-ms": {"roles": ["IOT_API_USER"]},
                 },
             }
         )
@@ -55,15 +55,15 @@ def test_api_user_permission_denies_roles_from_other_clients_and_realm():
     configured_settings = SimpleNamespace(
         configured=True,
         KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
-        KEYCLOAK_API_ALLOWED_ROLES={"api-user", "api-admin"},
+        KEYCLOAK_API_USER_ROLE="IOT_API_USER",
     )
     request = SimpleNamespace(
         user=KeycloakUser(
             {
                 "sub": "unscoped-user",
-                "realm_access": {"roles": ["api-admin"]},
+                "realm_access": {"roles": ["IOT_API_USER"]},
                 "resource_access": {
-                    "setu-core-ms": {"roles": ["api-admin"]},
+                    "setu-core-ms": {"roles": ["IOT_API_USER"]},
                 },
             }
         )
@@ -73,18 +73,49 @@ def test_api_user_permission_denies_roles_from_other_clients_and_realm():
         assert not IsKeycloakApiUser().has_permission(request, None)
 
 
-def test_api_user_permission_uses_configured_allowed_roles():
+def test_api_user_permission_checks_only_the_configured_role():
     configured_settings = SimpleNamespace(
         configured=True,
         KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
-        KEYCLOAK_API_ALLOWED_ROLES={"service-reader"},
+        KEYCLOAK_API_USER_ROLE="IOT_API_USER",
     )
     request = SimpleNamespace(
         user=KeycloakUser(
             {
                 "sub": "reader-user",
                 "resource_access": {
-                    "setu-iot-ms": {"roles": ["service-reader"]},
+                    "setu-iot-ms": {
+                        "roles": ["IOT_API_USER", "IOT_API_ADMIN"]
+                    },
+                },
+            }
+        )
+    )
+
+    with patch("setu_keycloak.permissions.settings", configured_settings):
+        assert IsKeycloakApiUser().has_permission(request, None)
+        request.user = KeycloakUser(
+            {
+                "sub": "different-role",
+                "resource_access": {
+                    "setu-iot-ms": {"roles": ["IOT_API_ADMIN"]},
+                },
+            }
+        )
+        assert not IsKeycloakApiUser().has_permission(request, None)
+
+
+def test_api_user_permission_defaults_to_api_user_role():
+    configured_settings = SimpleNamespace(
+        configured=True,
+        KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
+    )
+    request = SimpleNamespace(
+        user=KeycloakUser(
+            {
+                "sub": "api-user",
+                "resource_access": {
+                    "setu-iot-ms": {"roles": ["API_USER"]},
                 },
             }
         )

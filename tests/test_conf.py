@@ -39,6 +39,7 @@ def test_build_keycloak_settings_uses_required_environment(keycloak_environment)
     assert settings["KEYCLOAK_API_CLIENT_ID"] == "iot-service"
     assert settings["KEYCLOAK_AUDIENCE"] == "iot-service"
     assert settings["KEYCLOAK_ISSUER"] == "https://login.example.test/realms/swachh"
+    assert settings["KEYCLOAK_API_ISSUER"] == settings["KEYCLOAK_ISSUER"]
     assert provider["settings"]["server_url"] == "http://keycloak:8080/realms/swachh"
     assert provider["settings"]["openid_configuration_overrides"]["issuer"] == settings[
         "KEYCLOAK_ISSUER"
@@ -58,7 +59,32 @@ def test_build_keycloak_settings_accepts_explicit_issuer_and_api_client_id(
     settings = build_keycloak_settings()
 
     assert settings["KEYCLOAK_ISSUER"] == "http://127.0.0.1:8080/realms/swachh"
+    assert settings["KEYCLOAK_API_ISSUER"] == settings["KEYCLOAK_ISSUER"]
     assert settings["KEYCLOAK_API_CLIENT_ID"] == "setu-iot-ms"
+
+
+def test_project_api_client_id_overrides_environment(monkeypatch, keycloak_environment):
+    monkeypatch.setenv("KEYCLOAK_API_CLIENT_ID", "environment-api")
+
+    settings = build_keycloak_settings(api_client_id="project-api")
+
+    assert settings["KEYCLOAK_API_CLIENT_ID"] == "project-api"
+
+
+def test_project_api_issuer_overrides_admin_issuer(keycloak_environment):
+    settings = build_keycloak_settings(
+        api_issuer="http://127.0.0.1:8080/realms/swachh"
+    )
+
+    assert settings["KEYCLOAK_ISSUER"] == "https://login.example.test/realms/swachh"
+    assert settings["KEYCLOAK_API_ISSUER"] == (
+        "http://127.0.0.1:8080/realms/swachh"
+    )
+
+
+def test_project_api_issuer_rejects_invalid_value(keycloak_environment):
+    with pytest.raises(ImproperlyConfigured, match="KEYCLOAK_ISSUER"):
+        build_keycloak_settings(api_issuer="")
 
 
 @pytest.mark.parametrize("missing_name", REQUIRED_ENV_VARS)

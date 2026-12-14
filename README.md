@@ -56,8 +56,13 @@ Startup fails with `ImproperlyConfigured` if a required value is missing,
 blank, or invalid. `KEYCLOAK_ALGORITHMS` and `KEYCLOAK_JWKS_CACHE_TTL` are
 optional. `KEYCLOAK_ISSUER` optionally overrides the expected token issuer; by
 default it is derived from `KEYCLOAK_SERVER_URL` and `KEYCLOAK_REALM`.
-`KEYCLOAK_API_CLIENT_ID` identifies this service's API client and defaults to
-`KEYCLOAK_CLIENT_ID`.
+The consuming service can set `KEYCLOAK_API_ISSUER` in Django settings to
+override the issuer used for API bearer-token validation without changing the
+issuer used by the Django Admin OIDC provider. If unset, it uses
+`KEYCLOAK_ISSUER`.
+`KEYCLOAK_API_CLIENT_ID` identifies this service's API client. Set it in the
+consuming service's Django settings; if unset, the library falls back to the
+environment value and then `KEYCLOAK_CLIENT_ID`.
 
 The app also configures Django REST Framework to use
 `setu_keycloak.authentication.KeycloakAuthentication` as its default
@@ -79,22 +84,28 @@ The Django Admin adapter checks roles on the OIDC client identified by
 service-specific Keycloak groups; group membership alone is not checked. The
 roles must be present in the OIDC claims exposed to Allauth.
 
-The API permission checks roles only on `KEYCLOAK_API_CLIENT_ID` (defaults to
-`KEYCLOAK_CLIENT_ID`). By default, `api-user` or `api-admin` grants API access;
-configure the allowed list with `KEYCLOAK_API_ALLOWED_ROLES`. A Keycloak
-`platform-admin` composite role can contain each service's `api-admin` client
-role. Each service then authorizes against its own client's role.
-
-`IsKeycloakApiUser` is the package's default API permission. Public views can
-explicitly use DRF's `AllowAny`. For more granular access, use the
-service-scoped `request.user.has_client_role(client_id, role)` check in a
-permission, or apply `HasKeycloakRole` / `HasKeycloakScope`:
+API role policy is read from the consuming service's Django settings, scoped to
+`KEYCLOAK_API_CLIENT_ID`. The library requires one client role; it defaults to
+`API_USER`, and each service can set its role name:
 
 ```python
-from rest_framework.views import APIView
-from setu_keycloak.permissions import HasKeycloakRole
-
-
-class ProtectedView(APIView):
-    permission_classes = [HasKeycloakRole("api-admin")]
+KEYCLOAK_API_CLIENT_ID = "setu-iot-ms"
+KEYCLOAK_API_USER_ROLE = "IOT_API_USER"
 ```
+
+The app adds `IsKeycloakApiUser` as a baseline permission. Any authenticated
+user with the configured API role can access protected endpoints; the API does
+not distinguish SPA admins from staff. Assign this service-specific client
+role to users or groups. A role assigned only to the SPA client does not
+authorize the API.
+
+```python
+REST_FRAMEWORK = {
+    "DEFAULT_PERMISSION_CLASSES": [
+        "setu_keycloak.permissions.IsKeycloakApiUser",
+    ],
+}
+```
+
+Public views can explicitly use DRF's `AllowAny`. For other role checks, use
+`HasKeycloakRole` or `HasKeycloakScope`.
