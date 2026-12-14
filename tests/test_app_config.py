@@ -16,13 +16,18 @@ settings.configure(
     ],
     MIDDLEWARE=[],
     REST_FRAMEWORK={
-        "DEFAULT_AUTHENTICATION_CLASSES": ["custom.auth.CustomAuthentication"]
+        "DEFAULT_AUTHENTICATION_CLASSES": [
+            "rest_framework.authentication.SessionAuthentication"
+        ]
     },
     ROOT_URLCONF="setu_keycloak.django_allauth.urls",
     DATABASES={
         "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
     },
 )
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.settings import api_settings
+assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [SessionAuthentication]
 import django
 django.setup()
 from django.apps import apps
@@ -55,7 +60,11 @@ assert settings.ACCOUNT_ADAPTER.endswith("NoLocalSignupAccountAdapter")
 assert settings.SOCIALACCOUNT_ADAPTER.endswith("KeycloakSocialAdapter")
 assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
     "setu_keycloak.authentication.KeycloakAuthentication",
-    "custom.auth.CustomAuthentication",
+    "rest_framework.authentication.SessionAuthentication",
+]
+assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [
+    KeycloakAuthentication,
+    SessionAuthentication,
 ]
 token = jwt.encode(
     {

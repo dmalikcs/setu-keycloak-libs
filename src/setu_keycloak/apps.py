@@ -62,3 +62,6 @@ class SetuKeycloakConfig(AppConfig):
             ),
         ]
         settings.REST_FRAMEWORK = rest_framework_settings
+        from rest_framework.settings import api_settings
+
+        api_settings.reload()
