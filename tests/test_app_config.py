@@ -2,6 +2,137 @@ import os
 import subprocess
 import sys
 
+import pytest
+
+
+@pytest.mark.parametrize("mode", ["disabled", "admin-only", "api-only"])
+def test_installing_django_app_respects_integration_switches(mode):
+    code = """
+import os
+from django.conf import settings
+
+mode = os.environ["MODE"]
+settings.configure(
+    SECRET_KEY="test-key",
+    KEYCLOAK_ENABLED=mode != "disabled",
+    KEYCLOAK_DJANGO_ADMIN_ENABLED=mode != "api-only",
+    KEYCLOAK_API_INTEGRATION_ENABLED=mode != "admin-only",
+    KEYCLOAK_API_CLIENT_ID="test-api",
+    KEYCLOAK_API_ISSUER="http://127.0.0.1:8080/realms/test-realm",
+    INSTALLED_APPS=[
+        "django.contrib.admin",
+        "django.contrib.auth",
+        "django.contrib.contenttypes",
+        "django.contrib.messages",
+        "django.contrib.sessions",
+        "django.contrib.staticfiles",
+        "rest_framework",
+        "setu_keycloak",
+    ],
+    MIDDLEWARE=[
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "django.contrib.messages.middleware.MessageMiddleware",
+    ],
+    REST_FRAMEWORK={
+        "DEFAULT_AUTHENTICATION_CLASSES": [
+            "rest_framework.authentication.SessionAuthentication"
+        ],
+        "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
+    },
+    ROOT_URLCONF="setu_keycloak.django_allauth.urls",
+    DATABASES={
+        "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
+    },
+)
+original_middleware = list(settings.MIDDLEWARE)
+original_rest_framework = dict(settings.REST_FRAMEWORK)
+import django
+django.setup()
+from django.apps import apps
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import IsAdminUser
+from rest_framework.settings import api_settings
+from setu_keycloak.django_allauth import urls as keycloak_urls
+
+admin_apps = {"allauth", "allauth.account", "allauth.socialaccount"}
+if mode in {"disabled", "api-only"}:
+    assert not any(apps.is_installed(app) for app in admin_apps)
+    assert settings.MIDDLEWARE == original_middleware
+    assert keycloak_urls.urlpatterns == []
+    assert settings.LOGIN_URL == "admin:login"
+else:
+    assert all(apps.is_installed(app) for app in admin_apps)
+    assert "allauth.account.middleware.AccountMiddleware" in settings.MIDDLEWARE
+    assert len(keycloak_urls.urlpatterns) == 3
+
+if mode in {"disabled", "admin-only"}:
+    assert settings.REST_FRAMEWORK == original_rest_framework
+    assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [SessionAuthentication]
+    assert api_settings.DEFAULT_PERMISSION_CLASSES == [IsAdminUser]
+else:
+    from setu_keycloak.authentication import KeycloakAuthentication
+    from setu_keycloak.permissions import HasKeycloakRole, IsKeycloakApiUser
+
+    assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [
+        KeycloakAuthentication,
+        SessionAuthentication,
+    ]
+    assert api_settings.DEFAULT_PERMISSION_CLASSES == [
+        IsKeycloakApiUser,
+        HasKeycloakRole,
+        IsAdminUser,
+    ]
+    assert not hasattr(settings, "KEYCLOAK_CLIENT_ID")
+"""
+    environment = {
+        **os.environ,
+        "MODE": mode,
+    }
+    keycloak_variables = (
+        "KEYCLOAK_CLIENT_SECRET",
+        "KEYCLOAK_CLIENT_ID",
+        "KEYCLOAK_REALM",
+        "KEYCLOAK_SERVER_URL",
+        "KEYCLOAK_INTERNAL_URL",
+        "KEYCLOAK_AUDIENCE",
+        "KEYCLOAK_ISSUER",
+        "KEYCLOAK_API_ISSUER",
+        "KEYCLOAK_API_CLIENT_ID",
+        "KEYCLOAK_ALGORITHMS",
+        "KEYCLOAK_JWKS_CACHE_TTL",
+    )
+    for name in keycloak_variables:
+        environment.pop(name, None)
+
+    if mode == "admin-only":
+        environment.update(
+            {
+                "KEYCLOAK_CLIENT_SECRET": "test-secret",
+                "KEYCLOAK_CLIENT_ID": "test-admin",
+                "KEYCLOAK_REALM": "test-realm",
+                "KEYCLOAK_SERVER_URL": "https://login.example.test",
+                "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080",
+            }
+        )
+    elif mode == "api-only":
+        environment.update(
+            {
+                "KEYCLOAK_REALM": "test-realm",
+                "KEYCLOAK_INTERNAL_URL": "http://keycloak:8080",
+                "KEYCLOAK_AUDIENCE": "test-api",
+            }
+        )
+
+    subprocess.run(
+        [sys.executable, "-c", code],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=30,
+    )
+
 
 def test_installing_django_app_entry_configures_allauth():
     code = """
@@ -86,14 +217,19 @@ assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
 ]
 assert settings.REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] == [
     "setu_keycloak.permissions.IsKeycloakApiUser",
+    "setu_keycloak.permissions.HasKeycloakRole",
     "rest_framework.permissions.IsAdminUser",
 ]
 assert api_settings.DEFAULT_AUTHENTICATION_CLASSES == [
     KeycloakAuthentication,
     SessionAuthentication,
 ]
-from setu_keycloak.permissions import IsKeycloakApiUser
-assert api_settings.DEFAULT_PERMISSION_CLASSES == [IsKeycloakApiUser, IsAdminUser]
+from setu_keycloak.permissions import HasKeycloakRole, IsKeycloakApiUser
+assert api_settings.DEFAULT_PERMISSION_CLASSES == [
+    IsKeycloakApiUser,
+    HasKeycloakRole,
+    IsAdminUser,
+]
 token = jwt.encode(
     {
         "sub": "user-123",

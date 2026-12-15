@@ -17,6 +17,7 @@ def keycloak_environment(monkeypatch):
     optional_names = (
         "KEYCLOAK_ALGORITHMS",
         "KEYCLOAK_ISSUER",
+        "KEYCLOAK_API_ISSUER",
         "KEYCLOAK_API_CLIENT_ID",
         "KEYCLOAK_JWKS_CACHE_TTL",
     )
@@ -83,8 +84,54 @@ def test_project_api_issuer_overrides_admin_issuer(keycloak_environment):
 
 
 def test_project_api_issuer_rejects_invalid_value(keycloak_environment):
-    with pytest.raises(ImproperlyConfigured, match="KEYCLOAK_ISSUER"):
+    with pytest.raises(ImproperlyConfigured, match="KEYCLOAK_API_ISSUER"):
         build_keycloak_settings(api_issuer="")
+
+
+def test_admin_only_settings_do_not_require_api_audience(
+    monkeypatch, keycloak_environment
+):
+    monkeypatch.delenv("KEYCLOAK_AUDIENCE")
+
+    settings = build_keycloak_settings(api_enabled=False)
+
+    assert "SOCIALACCOUNT_PROVIDERS" in settings
+    assert "KEYCLOAK_CLIENT_ID" in settings
+    assert "KEYCLOAK_AUDIENCE" not in settings
+    assert "KEYCLOAK_API_ISSUER" not in settings
+
+
+def test_api_only_settings_do_not_require_admin_credentials(
+    monkeypatch, keycloak_environment
+):
+    for name in (
+        "KEYCLOAK_CLIENT_SECRET",
+        "KEYCLOAK_CLIENT_ID",
+        "KEYCLOAK_SERVER_URL",
+    ):
+        monkeypatch.delenv(name)
+
+    settings = build_keycloak_settings(
+        api_client_id="service-api",
+        api_issuer="http://127.0.0.1:8080/realms/swachh",
+        admin_enabled=False,
+    )
+
+    assert settings["KEYCLOAK_API_CLIENT_ID"] == "service-api"
+    assert settings["KEYCLOAK_API_ISSUER"] == (
+        "http://127.0.0.1:8080/realms/swachh"
+    )
+    assert "KEYCLOAK_CLIENT_ID" not in settings
+    assert "KEYCLOAK_CLIENT_SECRET" not in settings
+    assert "KEYCLOAK_SERVER_URL" not in settings
+    assert "SOCIALACCOUNT_PROVIDERS" not in settings
+
+
+def test_disabled_integrations_require_no_keycloak_environment(monkeypatch):
+    for name in REQUIRED_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+    assert build_keycloak_settings(admin_enabled=False, api_enabled=False) == {}
 
 
 @pytest.mark.parametrize("missing_name", REQUIRED_ENV_VARS)
