@@ -107,5 +107,20 @@ REST_FRAMEWORK = {
 }
 ```
 
-Public views can explicitly use DRF's `AllowAny`. For other role checks, use
-`HasKeycloakRole` or `HasKeycloakScope`.
+Public views can explicitly use DRF's `AllowAny`. Use `HasKeycloakRole` with a
+view attribute for a declarative, per-view client role:
+
+```python
+from rest_framework.views import APIView
+from setu_keycloak.permissions import HasKeycloakRole, IsKeycloakApiUser
+
+
+class DeviceListView(APIView):
+    permission_classes = [IsKeycloakApiUser, HasKeycloakRole]
+    required_keycloak_role = "iot_device_read"
+```
+
+`HasKeycloakRole` also accepts `HasKeycloakRole("iot_device_read")` or a list of
+roles in its constructor. If neither a constructor role nor
+`required_keycloak_role` is provided, it denies access. `HasKeycloakScope`
+remains available for checking ordinary OIDC scopes.

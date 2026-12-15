@@ -42,7 +42,11 @@ class IsKeycloakApiUser(BasePermission):
 
 
 class HasKeycloakRole(BasePermission):
-    """Require at least one role on this service's configured API client."""
+    """Require a configured role on this service's API client.
+
+    Roles may be supplied to the permission constructor or through the view's
+    ``required_keycloak_role`` attribute.
+    """
 
     def __init__(self, roles: str | list[str] | None = None):
         self.required_roles = (
@@ -54,17 +58,18 @@ class HasKeycloakRole(BasePermission):
             return False
         if not settings.configured:
             return False
-        if not self.required_roles:
-            return True
 
-        api_client_id = getattr(settings, "KEYCLOAK_API_CLIENT_ID", None)
-        if not api_client_id:
+        roles = self.required_roles
+        if not roles:
+            role = getattr(view, "required_keycloak_role", None)
+            if not isinstance(role, str) or not role.strip():
+                return False
+            roles = [role.strip()]
+
+        if not getattr(settings, "KEYCLOAK_API_CLIENT_ID", None):
             return False
 
-        return any(
-            request.user.has_client_role(api_client_id, role)
-            for role in self.required_roles
-        )
+        return any(_has_api_client_role(request, role) for role in roles)
 
 
 class HasKeycloakScope(BasePermission):

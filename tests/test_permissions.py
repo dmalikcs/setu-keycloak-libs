@@ -147,6 +147,30 @@ def test_has_keycloak_role_checks_only_configured_api_client():
         assert not HasKeycloakRole("core-admin").has_permission(request, None)
 
 
+def test_has_keycloak_role_reads_required_role_from_view():
+    configured_settings = SimpleNamespace(
+        configured=True,
+        KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
+    )
+    request = SimpleNamespace(
+        user=KeycloakUser(
+            {
+                "sub": "device-reader",
+                "resource_access": {
+                    "setu-iot-ms": {"roles": ["iot_device_read"]},
+                },
+            }
+        )
+    )
+    view = SimpleNamespace(required_keycloak_role="iot_device_read")
+
+    with patch("setu_keycloak.permissions.settings", configured_settings):
+        assert HasKeycloakRole().has_permission(request, view)
+        assert not HasKeycloakRole().has_permission(
+            request, SimpleNamespace()
+        )
+
+
 def test_has_keycloak_scope_requires_all_requested_scopes():
     request = SimpleNamespace(
         user=KeycloakUser({"sub": "api-user", "scope": "devices:read devices:write"})
