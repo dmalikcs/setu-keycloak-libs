@@ -70,7 +70,9 @@ class KeycloakSocialAdapter(DefaultSocialAccountAdapter):
         )
         if not roles & (staff_roles | superuser_roles):
             template = getattr(
-                settings, "KEYCLOAK_ACCESS_DENIED_TEMPLATE", "access_denied.html"
+                settings,
+                "KEYCLOAK_ACCESS_DENIED_TEMPLATE",
+                "setu_keycloak/access_denied.html",
             )
             raise ImmediateHttpResponse(render(request, template, status=403))
 

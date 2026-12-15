@@ -25,6 +25,13 @@ settings.configure(
         "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
     },
     ROOT_URLCONF="setu_keycloak.django_allauth.urls",
+    TEMPLATES=[
+        {
+            "BACKEND": "django.template.backends.django.DjangoTemplates",
+            "APP_DIRS": True,
+            "OPTIONS": {},
+        }
+    ],
     DATABASES={
         "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
     },
@@ -38,6 +45,7 @@ import django
 django.setup()
 from django.apps import apps
 from django.urls import resolve
+from django.template.loader import get_template
 from rest_framework.test import APIRequestFactory
 from rest_framework.exceptions import AuthenticationFailed
 from types import SimpleNamespace
@@ -70,6 +78,8 @@ assert resolve("/admin/logout/").url_name == "keycloak_logout"
 assert resolve("/accounts/login/").url_name == "account_login"
 assert settings.ACCOUNT_ADAPTER.endswith("NoLocalSignupAccountAdapter")
 assert settings.SOCIALACCOUNT_ADAPTER.endswith("KeycloakSocialAdapter")
+denial_template = get_template("setu_keycloak/access_denied.html")
+assert "not authorised to use this admin site" in denial_template.template.source
 assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
     "setu_keycloak.authentication.KeycloakAuthentication",
     "rest_framework.authentication.SessionAuthentication",

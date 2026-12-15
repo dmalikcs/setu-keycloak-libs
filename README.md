@@ -83,6 +83,9 @@ The Django Admin adapter checks roles on the OIDC client identified by
 `KEYCLOAK_DJANGO_ADMIN_SUPERUSER_ROLES`. Assign these client roles to
 service-specific Keycloak groups; group membership alone is not checked. The
 roles must be present in the OIDC claims exposed to Allauth.
+The package provides its default access-denied page at
+`setu_keycloak/access_denied.html`; set `KEYCLOAK_ACCESS_DENIED_TEMPLATE` in
+Django settings to use a service-specific template instead.
 
 API role policy is read from the consuming service's Django settings, scoped to
 `KEYCLOAK_API_CLIENT_ID`. The library requires one client role; it defaults to
