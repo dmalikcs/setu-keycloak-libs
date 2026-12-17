@@ -94,6 +94,26 @@ The JWKS signing-key request uses `KEYCLOAK_INTERNAL_URL`, so configure it to
 an address reachable from the service runtime (for example, the Keycloak
 container's service name when both containers share a Docker network).
 
+## Resolving a service-local user
+
+`KeycloakAuthentication` leaves `request.user` as the validated
+`KeycloakUser`. Services that link Keycloak identities to local accounts can
+optionally configure `KEYCLOAK_LOCAL_USER_RESOLVER` as a dotted import path or
+a callable accepting that principal, then use the request-scoped helper:
+
+```python
+from setu_keycloak.local_user import get_local_user
+
+local_user = get_local_user(request)
+```
+
+The resolver should use the principal's `id` (the token's `sub`) and return the
+linked account or `None`. The helper caches that result on the request, including
+`None`; with no resolver configured it returns `None`. It does not create or
+link accounts, or fall back to email or username. Services remain responsible
+for checking local-account activity, profile, and permissions. The Keycloak
+principal remains `request.user` for Keycloak role and permission checks.
+
 ## Separate Admin and API roles
 
 The Django Admin adapter checks roles on the OIDC client identified by
