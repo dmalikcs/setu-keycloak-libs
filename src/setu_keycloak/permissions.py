@@ -1,5 +1,7 @@
 """Django REST Framework permissions for Keycloak-authenticated requests."""
 
+from collections.abc import Mapping
+
 from django.conf import settings
 from rest_framework.permissions import BasePermission
 
@@ -61,10 +63,22 @@ class HasKeycloakRole(BasePermission):
 
         roles = self.required_roles
         if not roles:
-            role = getattr(view, "required_keycloak_role", None)
-            if not isinstance(role, str) or not role.strip():
-                return False
-            roles = [role.strip()]
+            method_roles = getattr(view, "required_keycloak_roles_by_method", None)
+            if method_roles is not None:
+                if not isinstance(method_roles, Mapping):
+                    return False
+                method = getattr(request, "method", "")
+                if method == "HEAD" and "HEAD" not in method_roles:
+                    method = "GET"
+                role = method_roles.get(method)
+                if not isinstance(role, str) or not role.strip():
+                    return False
+                roles = [role.strip()]
+            else:
+                role = getattr(view, "required_keycloak_role", None)
+                if not isinstance(role, str) or not role.strip():
+                    return False
+                roles = [role.strip()]
 
         if not getattr(settings, "KEYCLOAK_API_CLIENT_ID", None):
             return False

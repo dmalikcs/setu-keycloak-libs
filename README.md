@@ -138,9 +138,11 @@ KEYCLOAK_API_USER_ROLE = "IOT_API_USER"
 
 The app adds `IsKeycloakApiUser` and `HasKeycloakRole` as default permissions.
 Requests must have the configured API-user role and the view's required role.
-Set `required_keycloak_role` on every protected view; if it is missing, access
-is denied. Assign these service-specific client roles to users or groups. A
-role assigned only to the SPA client does not authorize the API.
+Set either `required_keycloak_role` for one role across all methods or
+`required_keycloak_roles_by_method` for method-specific roles. If the required
+role is missing or blank, access is denied. Assign these service-specific client
+roles to users or groups. A role assigned only to the SPA client does not
+authorize the API.
 
 ```python
 REST_FRAMEWORK = {
@@ -160,11 +162,31 @@ from rest_framework.views import APIView
 
 class DeviceListView(APIView):
     required_keycloak_role = "iot_device_read"
+
+
+class StaffCreateAPIView(APIView):
+    required_keycloak_roles_by_method = {
+        "GET": "core.staff.view",
+        "POST": "core.staff.create",
+    }
+
+
+class StaffUpdateAPIView(APIView):
+    required_keycloak_roles_by_method = {
+        "GET": "core.staff.manage",
+        "PUT": "core.staff.manage",
+        "PATCH": "core.staff.manage",
+        "DELETE": "core.staff.manage",
+    }
 ```
+
+`HEAD` uses the `GET` role unless a `HEAD` role is explicitly mapped.
+Unmapped methods, including `OPTIONS`, are denied.
 
 Setting `permission_classes` on a view replaces the defaults; include both
 `IsKeycloakApiUser` and `HasKeycloakRole` there when the view still requires
 both checks. `HasKeycloakRole` also accepts `HasKeycloakRole("iot_device_read")`
-or a list of roles in its constructor. If neither a constructor role nor
-`required_keycloak_role` is provided, it denies access. `HasKeycloakScope`
-remains available for checking ordinary OIDC scopes.
+or a list of roles in its constructor. If no constructor role is provided and
+neither view attribute supplies a role, access is denied. Constructor roles
+take precedence over view attributes.
+`HasKeycloakScope` remains available for checking ordinary OIDC scopes.

@@ -171,6 +171,141 @@ def test_has_keycloak_role_reads_required_role_from_view():
         )
 
 
+def test_has_keycloak_role_uses_the_role_for_the_request_method():
+    configured_settings = SimpleNamespace(
+        configured=True,
+        KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
+    )
+    request = SimpleNamespace(
+        method="GET",
+        user=KeycloakUser(
+            {
+                "sub": "staff-user",
+                "resource_access": {
+                    "setu-iot-ms": {
+                        "roles": [
+                            "core.staff.view",
+                            "core.staff.create",
+                            "core.staff.manage",
+                        ],
+                    },
+                },
+            }
+        ),
+    )
+    view = SimpleNamespace(
+        required_keycloak_role="legacy.role",
+        required_keycloak_roles_by_method={
+            "GET": "core.staff.view",
+            "POST": "core.staff.create",
+            "PUT": "core.staff.manage",
+            "PATCH": "core.staff.manage",
+            "DELETE": "core.staff.manage",
+        },
+    )
+
+    with patch("setu_keycloak.permissions.settings", configured_settings):
+        permission = HasKeycloakRole()
+        for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+            request.method = method
+            assert permission.has_permission(request, view)
+
+        request.method = "OPTIONS"
+        assert not permission.has_permission(request, view)
+
+
+def test_has_keycloak_role_denies_unmapped_or_blank_method_roles():
+    configured_settings = SimpleNamespace(
+        configured=True,
+        KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
+    )
+    request = SimpleNamespace(
+        method="POST",
+        user=KeycloakUser(
+            {
+                "sub": "staff-user",
+                "resource_access": {
+                    "setu-iot-ms": {"roles": ["core.staff.create"]},
+                },
+            }
+        ),
+    )
+    view = SimpleNamespace(
+        required_keycloak_role="core.staff.create",
+        required_keycloak_roles_by_method={"GET": "core.staff.view", "POST": " "},
+    )
+
+    with patch("setu_keycloak.permissions.settings", configured_settings):
+        assert not HasKeycloakRole().has_permission(request, view)
+        request.method = "OPTIONS"
+        assert not HasKeycloakRole().has_permission(request, view)
+
+
+def test_has_keycloak_role_uses_get_role_for_head_unless_head_is_mapped():
+    configured_settings = SimpleNamespace(
+        configured=True,
+        KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
+    )
+    request = SimpleNamespace(
+        method="HEAD",
+        user=KeycloakUser(
+            {
+                "sub": "staff-user",
+                "resource_access": {
+                    "setu-iot-ms": {
+                        "roles": ["core.staff.view", "core.staff.head"],
+                    },
+                },
+            }
+        ),
+    )
+    view = SimpleNamespace(
+        required_keycloak_roles_by_method={
+            "GET": "core.staff.view",
+            "HEAD": "core.staff.head",
+        }
+    )
+
+    with patch("setu_keycloak.permissions.settings", configured_settings):
+        assert HasKeycloakRole().has_permission(request, view)
+
+        del view.required_keycloak_roles_by_method["HEAD"]
+        request.user = KeycloakUser(
+            {
+                "sub": "staff-user",
+                "resource_access": {
+                    "setu-iot-ms": {"roles": ["core.staff.view"]},
+                },
+            }
+        )
+        assert HasKeycloakRole().has_permission(request, view)
+
+
+def test_has_keycloak_role_constructor_roles_still_take_precedence():
+    configured_settings = SimpleNamespace(
+        configured=True,
+        KEYCLOAK_API_CLIENT_ID="setu-iot-ms",
+    )
+    request = SimpleNamespace(
+        method="POST",
+        user=KeycloakUser(
+            {
+                "sub": "staff-user",
+                "resource_access": {
+                    "setu-iot-ms": {"roles": ["constructor.role"]},
+                },
+            }
+        ),
+    )
+    view = SimpleNamespace(
+        required_keycloak_roles_by_method={"POST": "view.role"}
+    )
+
+    with patch("setu_keycloak.permissions.settings", configured_settings):
+        assert HasKeycloakRole("constructor.role").has_permission(request, view)
+        assert not HasKeycloakRole().has_permission(request, view)
+
+
 def test_has_keycloak_scope_requires_all_requested_scopes():
     request = SimpleNamespace(
         user=KeycloakUser({"sub": "api-user", "scope": "devices:read devices:write"})
