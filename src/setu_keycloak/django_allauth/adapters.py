@@ -5,7 +5,7 @@ from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.conf import settings
 from django.shortcuts import render
-
+from django.core.exceptions import ValidationError
 
 def _client_roles(sociallogin, client_id: str) -> set[str]:
     extra = sociallogin.account.extra_data or {}
@@ -91,4 +91,14 @@ class KeycloakSocialAdapter(DefaultSocialAccountAdapter):
         )
         user.is_staff = True
         user.is_superuser = bool(roles & superuser_roles)
+        extra_data = sociallogin.account.extra_data
+
+        mobile_number = extra_data.get("mobile_number")
+
+        if not mobile_number:
+            raise ValidationError(
+                "Keycloak did not provide mobile_number."
+            )
+
+        user.mobile_number = mobile_number        
         return user
