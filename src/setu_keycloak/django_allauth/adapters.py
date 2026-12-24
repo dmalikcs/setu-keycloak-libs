@@ -91,9 +91,8 @@ class KeycloakSocialAdapter(DefaultSocialAccountAdapter):
         )
         user.is_staff = True
         user.is_superuser = bool(roles & superuser_roles)
-        extra_data = sociallogin.account.extra_data
 
-        mobile_number = extra_data.get("mobile_number")
+        mobile_number = data.get("mobile_number")
 
         if not mobile_number:
             raise ValidationError(
