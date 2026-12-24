@@ -4,6 +4,7 @@ from allauth.account.adapter import DefaultAccountAdapter
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.conf import settings
+from django.conf.locale import da
 from django.shortcuts import render
 from django.core.exceptions import ValidationError
 
@@ -91,7 +92,9 @@ class KeycloakSocialAdapter(DefaultSocialAccountAdapter):
         )
         user.is_staff = True
         user.is_superuser = bool(roles & superuser_roles)
-
+        extra_data = sociallogin.account.extra_data
+        print(extra_data)
+        print(data)
         mobile_number = data.get("mobile_number")
 
         if not mobile_number:
